@@ -57,7 +57,7 @@ export async function collectPages<T>(first: { entries: T[]; pageInfo: { hasMore
   return entries;
 }
 
-const lockSchema = z.object({ pid: z.number().int().positive(), serverId: z.string().min(1), listen: z.string().min(1) });
+const lockSchema = z.object({ pid: z.number().int().positive(), serverId: z.string().min(1), listen: z.string().min(1), ownerEndpoint: z.string().min(1).optional() });
 const run = promisify(execFile);
 async function parentOf(pid: number): Promise<number> {
   const { stdout } = process.platform === "win32"
@@ -117,24 +117,26 @@ export async function openLocalHost(configuredHome: string, parentPid = process.
   try { lock = lockSchema.parse(JSON.parse(await readFile(join(home, "paseo.pid"), "utf8"))); }
   catch { throw new Error("Cannot find this daemon. Check Paseo home in session-janitor settings."); }
   if (!await belongsToDaemon(parentPid, lock.pid)) throw new Error("This Paseo home belongs to another daemon. Cleanup is paused.");
-  const endpoint = localEndpoint(lock.listen);
+  const endpoint = localEndpoint(lock.ownerEndpoint ?? lock.listen);
   // Keep the original data location so the rename preserves protections and receipts.
   const directory = join(home, "plugin-data", "paseo-session-janitor");
   const release = await acquireLease(directory);
   const readIdentity = async () => {
     const current = lockSchema.parse(JSON.parse(await readFile(join(home, "paseo.pid"), "utf8")));
-    if (current.pid !== lock.pid || current.serverId !== lock.serverId || current.listen !== lock.listen) throw new Error("The daemon changed. Reconnect before cleaning up.");
+    if (current.pid !== lock.pid || current.serverId !== lock.serverId || current.listen !== lock.listen || current.ownerEndpoint !== lock.ownerEndpoint) throw new Error("The daemon changed. Reconnect before cleaning up.");
   };
   const driver = new DaemonClient({
     url: endpoint.url, clientId: `session-janitor-${randomUUID()}`, clientType: "cli", appVersion: "0.12.0",
     connectTimeoutMs: 10_000, reconnect: { enabled: false },
     logger: { debug() {}, info() {}, warn() {}, error() {} },
-    localCredential: async () => {
-      await readIdentity();
-      const credential = (await readFile(join(home, "local-credential"), "utf8")).trim();
-      if (!/^[A-Za-z0-9_-]{43}$/.test(credential)) throw new Error("The local daemon credential is unavailable.");
-      return credential;
-    },
+    ...(lock.ownerEndpoint ? {} : {
+      localCredential: async () => {
+        await readIdentity();
+        const credential = (await readFile(join(home, "local-credential"), "utf8")).trim();
+        if (!/^[A-Za-z0-9_-]{43}$/.test(credential)) throw new Error("The local daemon credential is unavailable.");
+        return credential;
+      },
+    }),
     webSocketFactory: localWebSocketFactory(endpoint.socketPath),
   });
   let closed = false;
