@@ -274,7 +274,9 @@ describe("workspace host", () => {
   });
   it("does not accept a list that misses a running process", async () => {
     const processes = async () => ({ parents: new Map([[5, 1]]), own: [5] });
-    await expect(outsideProcesses("/w", 2, processes, async () => "p6\nn/x\n")).rejects.toThrow("unknown");
+    for (const output of ["p6\nn/x\n", "p5\n", "p5\nfcwd\nn\n", "p5\nn/proc/5/cwd (readlink: Permission denied)\n", "p5\nncwd\np6\nn/x\n"]) {
+      await expect(outsideProcesses("/w", 2, processes, async () => output)).rejects.toThrow("unknown");
+    }
     expect(await outsideProcesses("/w", 2, processes, async () => "p5\nn/w/sub\n")).toEqual([5]);
   });
   it("sees processes outside the daemon and ignores its own", async () => {

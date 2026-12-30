@@ -113,7 +113,13 @@ async function listFolders(): Promise<string> {
 export async function outsideProcesses(folder: string, daemonPid: number, processes = listProcesses, folders = listFolders): Promise<number[]> {
   const { parents, own } = await processes();
   const output = await folders();
-  const listed = new Set(output.split("\n").filter((line) => line[0] === "p").map((line) => Number(line.slice(1))));
+  const listed = new Set<number>();
+  let owner = 0;
+  for (const line of output.split("\n")) {
+    if (line[0] === "p") owner = Number(line.slice(1));
+    // lsof reports a folder that it cannot read as "/path (readlink: reason)".
+    else if (line.startsWith("n/") && !/ \([a-z]+: [^)]*\)$/.test(line)) listed.add(owner);
+  }
   const missing = own.filter((pid) => !listed.has(pid));
   if (missing.length) {
     const running = new Set((await processes()).own);
