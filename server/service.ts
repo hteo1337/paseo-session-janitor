@@ -342,6 +342,10 @@ export class JanitorService {
         throw new Error(`${deleted ? `${deleted} session(s) deleted. ` : ""}${error instanceof Error ? error.message : "Deletion was stopped."}`);
       }
   }
+  /** Sessions the user protects or postpones, or null until they are known. */
+  protections(): { protectedIds: string[]; snoozed: Record<string, number> } | null {
+    return this.initialized ? { protectedIds: this.saved.protectedIds, snoozed: this.saved.snoozed } : null;
+  }
   stop(): Promise<void> {
     this.stopped = true;
     ++this.generation;

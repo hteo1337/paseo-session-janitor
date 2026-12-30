@@ -1,6 +1,6 @@
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { useSettings } from "@getpaseo/plugin/client";
-import { SettingsAction, SettingsCard, SettingsInput, SettingsSection, SettingsSwitch } from "@getpaseo/plugin/client/ui";
+import { SettingsAction, SettingsCard, SettingsInput, SettingsSection, SettingsSelect, SettingsSwitch } from "@getpaseo/plugin/client/ui";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import { preferences, type Preferences } from "../shared/contracts";
@@ -9,20 +9,22 @@ function TimingFields({ values, save, busy }: { values: Preferences; save: (valu
   const [hours, setHours] = useState(String(values.archiveAfterHours));
   const [children, setChildren] = useState(String(values.childRetentionDays));
   const [main, setMain] = useState(String(values.mainRetentionDays));
+  const [grace, setGrace] = useState(String(values.workspaceGraceMinutes));
   const [home, setHome] = useState(values.daemonHome);
-  const parsed = preferences.schema.safeParse({ ...values, archiveAfterHours: Number(hours), childRetentionDays: Number(children), mainRetentionDays: Number(main), daemonHome: home.trim() });
+  const parsed = preferences.schema.safeParse({ ...values, archiveAfterHours: Number(hours), childRetentionDays: Number(children), mainRetentionDays: Number(main), workspaceGraceMinutes: Number(grace), daemonHome: home.trim() });
   return <>
     <SettingsSection title="Timing">
       <SettingsCard>
         <SettingsInput label="Archive after (hours)" hint="A finished subagent and its parents must stay quiet this long. Minimum: 0.25 hours." initialValue={hours} onChangeText={setHours} disabled={busy} />
         <SettingsInput label="Keep archived subagents (days)" hint="Whole days, from 1 to 3650." initialValue={children} onChangeText={setChildren} disabled={busy} />
         <SettingsInput label="Keep archived main sessions (days)" hint="Whole days, from 1 to 3650." initialValue={main} onChangeText={setMain} disabled={busy} />
+        <SettingsInput label="Archive finished workspaces after (minutes)" hint="Counted from the first check that sees the finished workspace without new activity. From 5 to 1440." initialValue={grace} onChangeText={setGrace} disabled={busy} />
       </SettingsCard>
     </SettingsSection>
     <SettingsSection title="Paseo home">
       <SettingsCard>
         <SettingsInput label="Home directory" hint="Leave empty for automatic detection. This must belong to the daemon running the plugin." initialValue={home} onChangeText={setHome} disabled={busy} />
-        <SettingsAction label={parsed.success ? "Save timing and home directory" : "Enter valid hours and retention days"} actionLabel="Save" disabled={busy || !parsed.success} onPress={() => { if (parsed.success) save(parsed.data); }} />
+        <SettingsAction label={parsed.success ? "Save timing and home directory" : "Enter valid hours, minutes and retention days"} actionLabel="Save" disabled={busy || !parsed.success} onPress={() => { if (parsed.success) save(parsed.data); }} />
       </SettingsCard>
     </SettingsSection>
   </>;
@@ -52,6 +54,12 @@ export function JanitorSettings({ theme }: PluginSurfaceProps) {
         <SettingsSwitch label="Delete archived main sessions" hint="Only sessions you have already archived. Child sessions are deleted first." value={values.deleteMain} disabled={settings.saving} onValueChange={(deleteMain) => save({ ...values, deleteMain })} />
       </SettingsCard>
       {settings.saveError && <Text style={text}>Could not save settings. Reload and try again.</Text>}
+    </SettingsSection>
+    <SettingsSection title="Finished workspaces">
+      <Text style={muted}>A workspace is finished when an agent marks it as done or its pull request is merged. Only clean worktrees created by Paseo are archived, never with force. Requires Paseo 0.23 or later.</Text>
+      <SettingsCard>
+        <SettingsSelect label="Archive finished workspaces" hint="Preview lists what would be archived and changes nothing. Archiving removes the worktree folder." value={values.workspaceCleanup} options={[{ label: "Off", value: "off" }, { label: "Preview", value: "preview" }, { label: "On", value: "on" }]} disabled={settings.saving} onValueChange={(workspaceCleanup) => save({ ...values, workspaceCleanup })} />
+      </SettingsCard>
     </SettingsSection>
     <TimingFields key={settings.revision} values={values} save={save} busy={settings.saving} />
     <SettingsSection title="Sessions to keep">

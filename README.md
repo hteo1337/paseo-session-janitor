@@ -45,9 +45,37 @@ Manual deletion can remove an unarchived main session. It includes the visible P
 
 Paseo 0.11 and 0.12 do not offer a conditional delete or archive request. The plugin rechecks immediately before sending a request, but those reads and the mutation are separate operations.
 
+## Finished workspaces
+
+On Paseo 0.23 or later, session-janitor can also archive finished workspaces. Archiving a workspace removes its worktree folder. The setting **Archive finished workspaces** has three values:
+
+- **Off** (default): no checks.
+- **Preview**: lists each finished workspace and the reason it would be kept or archived. Changes nothing.
+- **On**: archives through Paseo, never with force, at most five workspaces every five minutes.
+
+A workspace is finished when its pull request is merged, or when an agent marks it. To mark it, an agent calls the Paseo tool `update_workspace` for its own workspace with `metadata: { "session-janitor.done": true }`. Set the key to `null` to remove the mark. The end of a turn is not a signal.
+
+A finished workspace is archived only when all of these are true:
+
+- Paseo created the worktree. It is not pinned, and no other workspace or installed plugin uses the folder.
+- No session in the workspace or folder, and no session they started, is running, waiting for input, protected, postponed, or held for recovery.
+- No terminal, workspace script, or program outside Paseo uses the folder.
+- `git status` is clean, and no merge or rebase is in progress. Repositories with submodules are kept.
+- The only ignored files are known caches, such as `node_modules`, build output in `dist` beside a package manifest, and `handoffs` folders. Any other ignored file, such as `.env`, keeps the workspace.
+- The last commit is in a live remote branch or, for a merged pull request, in that pull request.
+- Nothing changed for the grace period, 30 minutes by default. A new commit, message, or session activity starts it again.
+
+Before it archives, the plugin copies `handoffs` folders to its data directory, verifies the copies, and repeats the checks. If Paseo reports a warning, the workspace stays and is tried again after an hour. Open session tabs do not keep a workspace.
+
+After each turn, the plugin also lists untracked notes, plans, and logs that the turn left in the repository. It does not move them. Put exceptions in `.scratch-allow`, one pattern per line.
+
+Other cleanup tools on the same host can share the lock `workspace-cleanup.lock` in the Paseo home. Open it as a SQLite database, run `BEGIN EXCLUSIVE`, and keep the connection open while you clean. The operating system releases the lock when the process ends. Do not delete the file.
+
+Start with **Preview** for a few days, read the reasons, and then choose **On**. A program that has another working directory or belongs to another user cannot be seen, and a merged pull request is known only after Paseo has loaded the workspace's git state.
+
 ## What gets deleted
 
-Permanent deletion removes the session's **Paseo record and Paseo conversation history**. It does not delete project directories, files, worktrees, or workspaces. Provider CLI history may remain in that provider's own storage.
+Permanent deletion removes the session's **Paseo record and Paseo conversation history**. It does not delete project directories, files, worktrees, or workspaces. Only [workspace cleanup](#finished-workspaces), which is off by default, removes worktree folders. Provider CLI history may remain in that provider's own storage.
 
 This plugin manages sessions created through Paseo. Subagents created privately inside a provider CLI are outside its scope. Removing the plugin does not restore deleted records.
 
@@ -68,6 +96,8 @@ A Paseo update does not normally require a plugin update. Changes to the daemon 
 If another cleanup script is installed, review its policy before enabling this plugin. session-janitor does not disable or change other cleaners.
 
 The manifest declares only `>=0.11.4`, without a minor-version upper bound. Compatibility is checked with Paseo 0.11.4, 0.12.0, and 0.13.0. Newer stable daemons are accepted when the required capabilities are present; a future breaking API change may still need a plugin update. SDK and runtime dependencies remain pinned for reproducible builds.
+
+Workspace cleanup keeps its own files in the plugin data directory that Paseo assigns: `workspaces.json` (state), `workspaces.log` (each new decision as a JSON line, rotated at 2 MB), and `handoffs/` (copies, never deleted automatically).
 
 ## Development
 

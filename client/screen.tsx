@@ -3,6 +3,7 @@ import { useRpc } from "@getpaseo/plugin/client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { WorkspaceSection } from "./workspaces";
 import { confirmDeleteRpc, prepareDeleteRpc, protectRpc, scanRpc, snoozeRpc, statusRpc, type DeletePreview, type SessionRow } from "../shared/contracts";
 
 const scopeOptions = [
@@ -125,5 +126,6 @@ export function JanitorScreen({ theme, layout, params, onOpenSettings }: PluginS
       <Text style={{ ...text, fontSize: 18, fontWeight: "600" }}>Recent cleanup</Text>
       {data.history.map((entry, i) => <Text key={`${entry.id}-${entry.at}-${i}`} style={muted}>{date(entry.at)} · {entry.action} · {entry.id.slice(0, 8)} · {entry.result}</Text>)}
     </View>}
+    <WorkspaceSection theme={theme} />
   </ScrollView>;
 }

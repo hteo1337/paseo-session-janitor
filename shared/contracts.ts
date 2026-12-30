@@ -15,6 +15,8 @@ export const preferences = defineSettings({
     deleteMain: z.boolean().default(true),
     mainRetentionDays: z.number().int().min(1).max(3650).default(3),
     daemonHome: z.string().default(""),
+    workspaceCleanup: z.enum(["off", "preview", "on"]).default("off"),
+    workspaceGraceMinutes: z.number().int().min(5).max(1440).default(30),
   }),
 });
 export type Preferences = z.output<typeof preferences.schema>;
