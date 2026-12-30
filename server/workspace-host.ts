@@ -7,10 +7,11 @@ import { z } from "zod";
 import type { Agent } from "../shared/model";
 import { belongsToDaemon, collectPages, metadata, resolveHome } from "./host";
 import { readRecoveryHolds } from "./recovery";
+import { readClaudeDesktopPins, readPaseoPinnedProjectIds, type ClaudeDesktopPins } from "./claude-desktop-pins";
 
 interface Page<T> { entries: T[]; pageInfo: { hasMore: boolean; nextCursor: string | null } }
 interface RawWorkspace {
-  id: string; name: string; title?: string | null; workspaceDirectory: string; worktreeSlug?: string;
+  id: string; projectId?: string | null; name: string; title?: string | null; workspaceDirectory: string; worktreeSlug?: string;
   pinnedAt?: string | null; archivingAt?: string | null; metadata?: Record<string, unknown>;
   lastUserMessageAt?: string | null; scripts?: { lifecycle?: string }[];
   gitRuntime?: { isPaseoOwnedWorktree?: boolean } | null;
@@ -29,10 +30,10 @@ export interface WorkspaceApi {
 
 export interface FolderAgent extends Agent { cwd: string }
 export interface WorkspaceItem {
-  id: string; title: string; folder: string; owned: boolean; pinned: boolean; archiving: boolean;
+  id: string; projectId?: string | null; title: string; folder: string; owned: boolean; pinned: boolean; archiving: boolean;
   marks: Record<string, unknown>; mergedPull: { number: number | null } | null; lastUserMessageAt: string | null; scriptRunning: boolean;
 }
-export interface WorkspaceSnapshot { home: string; daemonPid: number; workspaces: WorkspaceItem[]; agents: FolderAgent[]; recoveryHolds: Set<string>; pluginFolders: string[] }
+export interface WorkspaceSnapshot { home: string; daemonPid: number; workspaces: WorkspaceItem[]; agents: FolderAgent[]; recoveryHolds: Set<string>; pluginFolders: string[]; claudeDesktopPins?: ClaudeDesktopPins; pinnedProjectIds?: string[] }
 export interface ArchiveOutcome { archived: boolean; reason: string | null }
 export interface WorkspaceHost {
   snapshot(): Promise<WorkspaceSnapshot>;
@@ -72,10 +73,11 @@ export function createWorkspaceHost(api: WorkspaceApi, daemonHome: () => string,
       const agents = await collectPages(await listAgents(), listAgents);
       return {
         home, daemonPid: pid, recoveryHolds: await readRecoveryHolds(home, serverId), pluginFolders: await pluginFolders(home),
+        claudeDesktopPins: await readClaudeDesktopPins(), pinnedProjectIds: await readPaseoPinnedProjectIds(),
         workspaces: await Promise.all(workspaces.map(async (w): Promise<WorkspaceItem> => {
           const pull = w.githubRuntime?.pullRequest;
           return {
-            id: w.id, title: w.title || w.name, folder: await real(w.workspaceDirectory),
+            id: w.id, projectId: w.projectId ?? null, title: w.title || w.name, folder: await real(w.workspaceDirectory),
             owned: Boolean(w.worktreeSlug) && w.gitRuntime?.isPaseoOwnedWorktree !== false,
             pinned: Boolean(w.pinnedAt), archiving: Boolean(w.archivingAt), marks: w.metadata ?? {},
             mergedPull: pull?.isMerged ? { number: pullNumber(pull) } : null, lastUserMessageAt: w.lastUserMessageAt ?? null,

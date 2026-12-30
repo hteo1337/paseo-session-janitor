@@ -49,11 +49,14 @@ function lastActivity(workspace: WorkspaceItem, agents: FolderAgent[]): number {
 export function gate(workspace: WorkspaceItem, snapshot: WorkspaceSnapshot, protections: Protections | null, now: number): string | null {
   if (!workspace.owned) return "Not a worktree created by Paseo";
   if (workspace.pinned) return "Pinned workspace";
+  if (workspace.projectId && snapshot.pinnedProjectIds?.includes(workspace.projectId)) return "Pinned project";
+  if (snapshot.claudeDesktopPins?.cwds.some((p) => within(p, workspace.folder) || within(workspace.folder, p))) return "Pinned Claude Desktop session uses this folder";
   if (workspace.archiving) return "Workspace is being archived";
   if (snapshot.workspaces.some((other) => other.id !== workspace.id && within(other.folder, workspace.folder))) return "Another workspace uses this folder";
   if (snapshot.pluginFolders.some((path) => within(path, workspace.folder))) return "An installed plugin runs from this folder";
   if (workspace.scriptRunning) return "A workspace script is running";
   const agents = relatedAgents(workspace, snapshot.agents);
+  if (snapshot.claudeDesktopPins?.cliSessionIds.length && agents.some((a) => a.claudeSessionId && snapshot.claudeDesktopPins!.cliSessionIds.includes(a.claudeSessionId))) return "Linked to a pinned Claude Desktop session";
   // An archived session cannot be answered, so an old approval in it does not count.
   if (agents.some((a) => a.archivedAt ? a.status === "running" || a.activeTurn != null : isBusy(a))) return "A session is running or waiting for input";
   if (agents.some((a) => !activityKnown(a))) return "The state of a session is unknown";
